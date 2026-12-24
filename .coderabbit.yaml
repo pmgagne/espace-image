@@ -1,0 +1,6 @@
+reviews:
+  # No automatic reviews, and no "CodeRabbit" check or commit status on pull requests.
+  auto_review:
+    enabled: false
+  review_progress: false
+  commit_status: false
