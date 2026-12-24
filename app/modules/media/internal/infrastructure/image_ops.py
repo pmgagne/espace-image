@@ -10,7 +10,7 @@ try:
 except Exception:
     pillow_heif = None  # type: ignore[assignment]
 
-from PIL import Image
+from PIL import ExifTags, Image, ImageOps
 
 # Register HEIF opener to support .heic files when available.
 if pillow_heif is not None:
@@ -106,17 +106,23 @@ class ImageOptimizer:
                 format_name = (img.format or "").upper()
                 is_jpeg = format_name == "JPEG"
                 needs_downscale = max_dimension is not None and max(img.size) > max_dimension
+                needs_rotation = img.getexif().get(ExifTags.Base.Orientation, 1) != 1
                 should_reencode = (
-                    (not is_jpeg) or (len(file_content) > optimize_min_bytes) or needs_downscale
+                    (not is_jpeg)
+                    or (len(file_content) > optimize_min_bytes)
+                    or needs_downscale
+                    or needs_rotation
                 )
 
                 if not should_reencode:
                     return file_content
 
-                image = img.convert("RGB") if img.mode != "RGB" else img
+                # Re-encoding drops EXIF, so apply the orientation to the pixels first.
+                image = ImageOps.exif_transpose(img)
+                if image.mode != "RGB":
+                    image = image.convert("RGB")
 
                 if needs_downscale:
-                    image = image.copy()
                     image.thumbnail((max_dimension, max_dimension), Image.LANCZOS)
 
                 min_quality = min(jpeg_quality, jpeg_min_quality)

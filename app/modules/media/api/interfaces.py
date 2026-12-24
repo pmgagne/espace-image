@@ -75,6 +75,10 @@ class IMediaService(Protocol):
         """
         ...
 
+    async def analyze_missing_focus(self, force: bool = False) -> int:
+        """Compute missing focus points (all with `force`); return the count updated."""
+        ...
+
     async def delete_photo_from_db(self, photo_id: int) -> bool:
         """
         Delete a photo record from database.

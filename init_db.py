@@ -25,7 +25,8 @@ def init():
             print(f"Created Default Preset ID: {preset.id}")
 
         # Ensure AppSettings exists
-        settings = session.exec(select(AppSettings)).first()
+        # Only the id: this runs before migrations add newer columns.
+        settings = session.exec(select(AppSettings.id)).first()
         if not settings:
             print("Seeding AppSettings...")
             settings = AppSettings(

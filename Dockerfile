@@ -38,6 +38,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libpng16-16 \
     && rm -rf /var/lib/apt/lists/*
 
+# Fail the build if OpenCV cannot load or the installed package lacks the face model.
+# Run from /tmp so that the installed package is imported, not /app/app.
+RUN cd /tmp && /app/.venv/bin/python -c "from app.modules.media.internal.infrastructure.focus import FACE_MODEL_PATH as m; assert m.is_file(), m"
+
 # Copy the application code
 COPY app ./app
 # Copy Alembic config and migrations so runtime can run migrations

@@ -5,7 +5,7 @@ from contextlib import contextmanager
 
 from sqlmodel import Session
 
-from app.db.models import AppSettings, Preset
+from app.db.models import AppSettings, DisplayMode, Preset
 from app.db.session_factory import SessionFactory
 from app.modules.settings.api.contracts import AppSettingsDTO, PresetDTO, SettingsFormDTO
 from app.modules.settings.api.exceptions import PresetNotFoundError
@@ -47,6 +47,7 @@ class SettingsModuleService(ISettingsService):
             weather_latitude=settings.weather_latitude,
             weather_longitude=settings.weather_longitude,
             slideshow_duration=settings.slideshow_duration,
+            display_mode=settings.display_mode,
         )
 
     def get_settings(self, session: Session | None = None) -> AppSettingsDTO | None:
@@ -73,6 +74,7 @@ class SettingsModuleService(ISettingsService):
         latitude: float | None,
         longitude: float | None,
         duration: int | None,
+        display_mode: DisplayMode | None = None,
         session: Session | None = None,
     ) -> AppSettingsDTO:
         """Persist settings updates and return resulting row."""
@@ -91,6 +93,8 @@ class SettingsModuleService(ISettingsService):
             settings.weather_longitude = longitude
             if duration is not None:
                 settings.slideshow_duration = duration
+            if display_mode is not None:
+                settings.display_mode = display_mode
 
             saved_settings = self._repository.save(active_session, settings)
             return self._settings_to_dto(saved_settings)
@@ -110,6 +114,7 @@ class SettingsModuleService(ISettingsService):
             weather_latitude=current.weather_latitude,
             weather_longitude=current.weather_longitude,
             slideshow_duration=current.slideshow_duration,
+            display_mode=current.display_mode,
         )
 
     def with_location_preview(
@@ -124,6 +129,7 @@ class SettingsModuleService(ISettingsService):
             weather_latitude=latitude,
             weather_longitude=longitude,
             slideshow_duration=form.slideshow_duration,
+            display_mode=form.display_mode,
         )
 
     def validate_settings_input(

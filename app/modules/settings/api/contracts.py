@@ -20,6 +20,7 @@ class AppSettingsDTO:
     weather_latitude: float | None
     weather_longitude: float | None
     slideshow_duration: int
+    display_mode: str = "auto"
 
 
 @dataclass(frozen=True)
@@ -30,3 +31,4 @@ class SettingsFormDTO:
     weather_latitude: float | None
     weather_longitude: float | None
     slideshow_duration: int
+    display_mode: str = "auto"

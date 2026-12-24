@@ -1,9 +1,12 @@
 """Repository adapter for media module persistence."""
 
+from dataclasses import asdict
+
 from sqlalchemy.orm import selectinload
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from app.db.models import Photo, Preset
+from app.modules.media.api.contracts import FocusArea
 from app.modules.media.api.repositories import IMediaRepository
 
 
@@ -22,11 +25,32 @@ class MediaRepository(IMediaRepository):
         """Return one preset by identifier."""
         return session.get(Preset, preset_id)
 
-    def add_photo(self, session: Session, filename: str, preset_id: int) -> Photo:
+    def add_photo(
+        self,
+        session: Session,
+        filename: str,
+        preset_id: int,
+        focus: FocusArea | None = None,
+    ) -> Photo:
         """Stage a photo row in the current session."""
         photo = Photo(filename=filename, preset_id=preset_id)
+        if focus is not None:
+            self.set_focus(session, photo, focus)
         session.add(photo)
         return photo
+
+    def set_focus(self, session: Session, photo: Photo, focus: FocusArea) -> None:
+        """Stage the focus point and keep area of a photo."""
+        for name, value in asdict(focus).items():
+            setattr(photo, name, value)
+        session.add(photo)
+
+    def list_photo_ids_to_analyze(self, session: Session, force: bool = False) -> list[int]:
+        """Return ids of photos without a focus point, or of all photos."""
+        statement = select(Photo.id)
+        if not force:
+            statement = statement.where(col(Photo.focus_x).is_(None))
+        return list(session.exec(statement).all())
 
     def commit(self, session: Session) -> None:
         """Commit current transaction."""

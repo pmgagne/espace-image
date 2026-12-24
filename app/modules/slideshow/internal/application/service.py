@@ -2,10 +2,13 @@
 
 import random
 from contextlib import contextmanager
+from dataclasses import fields
 
 from sqlmodel import Session
 
+from app.db.models import Photo
 from app.db.session_factory import SessionFactory
+from app.modules.media.api.schemas import FocusArea
 from app.modules.slideshow.api.interfaces import ISlideshowService, SlideSelectionResult
 from app.modules.slideshow.api.repositories import ISlideshowRepository
 
@@ -56,7 +59,19 @@ class SlideshowModuleService(ISlideshowService):
                 )
 
             photo = random.choice(photos)
-            return SlideSelectionResult(img_url=f"/images/{photo.id}?mode={mode}", error_msg=None)
+            return SlideSelectionResult(
+                img_url=f"/images/{photo.id}?mode={mode}",
+                error_msg=None,
+                focus=self._focus_of(photo),
+                display_mode=settings.display_mode,
+            )
+
+    @staticmethod
+    def _focus_of(photo: Photo) -> FocusArea:
+        """Return the stored focus area, or the default when not analyzed."""
+        if photo.focus_x is None:
+            return FocusArea()
+        return FocusArea(**{f.name: getattr(photo, f.name) for f in fields(FocusArea)})
 
 
 def create_slideshow_service(

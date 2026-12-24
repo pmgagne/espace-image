@@ -8,7 +8,7 @@
         "lint:html": "html-validate 'app/templates/**/*.html'",
         "lint:css": "stylelint 'app/static/css/**/*.css'",
         "lint:js": "eslint 'app/static/js/**/*.js'",
-        "lint:js:legacy": "eslint 'app/templates/legacy/**/*.html' 'app/static/js/legacy.js'",
+        "lint:js:legacy": "eslint 'app/templates/legacy/**/*.html' 'app/static/js/legacy.js' 'app/static/js/slide-fit.js'",
         "lint:fix": "npm run lint:css -- --fix && npm run lint:js -- --fix",
         "format": "prettier --write 'app/static/**/*.{css,js}'",
         "check": "npm run lint"

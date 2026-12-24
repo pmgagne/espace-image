@@ -2,6 +2,7 @@
 
 from typing import Protocol
 
+from app.db.models import DisplayMode
 from app.modules.settings.api.contracts import AppSettingsDTO, PresetDTO, SettingsFormDTO
 
 
@@ -26,6 +27,7 @@ class ISettingsService(Protocol):
         latitude: float | None,
         longitude: float | None,
         duration: int | None,
+        display_mode: DisplayMode | None = None,
     ) -> AppSettingsDTO:
         """Persist settings changes and return saved settings."""
         ...

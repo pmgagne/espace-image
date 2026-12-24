@@ -4,11 +4,13 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 
+from app.db.models import DisplayMode
 from app.modules.settings.api.exceptions import PresetNotFoundError
 from app.modules.settings.api.interfaces import ISettingsService, get_settings_service
 
 from .schemas import (
     ActivePresetRequest,
+    DisplayModeRequest,
     SlideshowDurationRequest,
     WeatherLocationRequest,
 )
@@ -44,6 +46,7 @@ def _save_settings(
     latitude: float | None,
     longitude: float | None,
     duration: int | None,
+    display_mode: DisplayMode | None = None,
 ) -> JSONResponse:
     """Validate and persist settings changes, translating public errors to HTTP."""
     try:
@@ -53,6 +56,7 @@ def _save_settings(
             latitude=latitude,
             longitude=longitude,
             duration=duration,
+            display_mode=display_mode,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -107,6 +111,23 @@ async def set_slideshow_duration(
         latitude=current["latitude"],
         longitude=current["longitude"],
         duration=payload.slideshow_duration,
+    )
+
+
+@router.put("/display-mode")
+async def set_display_mode(
+    payload: DisplayModeRequest,
+    settings_service: ISettingsService = Depends(get_settings_service),
+) -> JSONResponse:
+    """Set how photos fit the screen while preserving other settings values."""
+    current = _current_settings_values(settings_service)
+    return _save_settings(
+        settings_service,
+        active_preset_id=current["active_preset_id"],
+        latitude=current["latitude"],
+        longitude=current["longitude"],
+        duration=current["duration"],
+        display_mode=payload.display_mode,
     )
 
 

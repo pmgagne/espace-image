@@ -35,6 +35,8 @@ app.add_typer(db_app, name="db")
 db_app.add_typer(db_clear_app, name="clear")
 app.add_typer(caldav_app, name="caldav")
 app.add_typer(alarms_app, name="alarms")
+media_app = typer.Typer(help="Photo commands.", no_args_is_help=True)
+app.add_typer(media_app, name="media")
 
 
 @app.callback()
@@ -89,6 +91,15 @@ def _build_alarms_service() -> Any:
     return build_alarms_service(SessionFactory(engine))
 
 
+def _build_media_service() -> Any:
+    """Build media service using the app's module composition wiring."""
+    from app.db.engine import engine
+    from app.db.session_factory import SessionFactory
+    from app.modules.media.loader import build_media_service
+
+    return build_media_service(SessionFactory(engine))
+
+
 def _initialize_database() -> None:
     """Initialize tables and seed default settings rows."""
     from sqlmodel import Session, select
@@ -105,7 +116,8 @@ def _initialize_database() -> None:
             session.commit()
             session.refresh(preset)
 
-        settings = session.exec(select(AppSettings)).first()
+        # Only the id: this may run before migrations add newer columns.
+        settings = session.exec(select(AppSettings.id)).first()
         if settings is None:
             settings = AppSettings(
                 active_preset_id=preset.id,
@@ -699,6 +711,22 @@ def alarms_purge(
         console.print(f"[green]Purged old alarm rows:[/green] {count}")
 
     asyncio.run(_purge())
+
+
+@media_app.command("analyze")
+def media_analyze(
+    force: bool = typer.Option(False, "--force", help="Analyze every photo again."),
+) -> None:
+    """Find the important part of photos, used to crop the slideshow."""
+
+    async def _analyze() -> None:
+        service = _build_media_service()
+        with console.status("Analyzing photos..."):
+            count = await service.analyze_missing_focus(force=force)
+
+        console.print(f"[green]Analyzed photos:[/green] {count}")
+
+    asyncio.run(_analyze())
 
 
 @alarms_app.command("list")

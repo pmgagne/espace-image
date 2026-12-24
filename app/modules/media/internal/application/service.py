@@ -1,5 +1,8 @@
 """Media module service implementation."""
 
+import asyncio
+import logging
+from collections.abc import Callable
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -9,14 +12,19 @@ from sqlmodel import Session
 
 from app.db.models import Photo, Preset
 from app.db.session_factory import SessionFactory
-from app.modules.media.api.contracts import PhotoDTO, PresetDTO
+from app.modules.media.api.contracts import FocusArea, PhotoDTO, PresetDTO
 from app.modules.media.api.interfaces import IMediaService
 from app.modules.media.api.repositories import IMediaRepository
 from app.modules.media.api.storage import IMediaStorage
+from app.modules.media.internal.infrastructure.focus import analyze_focus
 from app.modules.media.internal.infrastructure.image_ops import (
     ImageOptimizer,
     get_legacy_max_dimension,
 )
+
+logger = logging.getLogger(__name__)
+
+FocusAnalyzer = Callable[[bytes], FocusArea | None]
 
 
 class MediaModuleService(IMediaService):
@@ -31,11 +39,13 @@ class MediaModuleService(IMediaService):
         session_factory: SessionFactory,
         repository: IMediaRepository,
         storage: IMediaStorage,
+        analyzer: FocusAnalyzer = analyze_focus,
     ) -> None:
         """Initialize media adapters with session factory and storage settings."""
         self._session_factory = session_factory
         self._repository = repository
         self._storage = storage
+        self._analyzer = analyzer
         self._upload_dir = Path("data/uploads")
 
     @contextmanager
@@ -121,14 +131,58 @@ class MediaModuleService(IMediaService):
                 if not file.filename:
                     continue
                 content = await file.read()
-                _path, stored_filename = self.save_upload(content, file.filename, preset.name)
-                photo = self._repository.add_photo(active_session, stored_filename, preset_id)
+                path, stored_filename = self.save_upload(content, file.filename, preset.name)
+                focus = await asyncio.to_thread(self._analyze_file, path)
+                photo = self._repository.add_photo(
+                    active_session, stored_filename, preset_id, focus
+                )
                 photos.append(photo)
 
             self._repository.commit(active_session)
             for photo in photos:
                 self._repository.refresh_photo(active_session, photo)
             return [self._photo_to_dto(p) for p in photos]
+
+    def _analyze_file(self, path: Path) -> FocusArea | None:
+        """Analyze one stored photo; None when the file cannot be read."""
+        try:
+            content = path.read_bytes()
+        except OSError as err:
+            logger.warning("Cannot read %s for focus detection: %s", path, err)
+            return None
+        return self._analyzer(content)
+
+    async def analyze_missing_focus(self, force: bool = False) -> int:
+        """Analyze photos without a focus point (all photos with `force`).
+
+        Each photo is committed on its own, so an interrupted run resumes where
+        it stopped. Returns the number of photos updated.
+        """
+        with self._session_scope() as session:
+            photo_ids = self._repository.list_photo_ids_to_analyze(session, force)
+
+        updated = 0
+        for photo_id in photo_ids:
+            try:
+                updated += await self._analyze_photo(photo_id)
+            except Exception:
+                logger.exception("Focus analysis failed for photo %s", photo_id)
+        return updated
+
+    async def _analyze_photo(self, photo_id: int) -> bool:
+        """Analyze and commit one photo; False when there is nothing to store."""
+        with self._session_scope() as session:
+            photo = self._repository.get_photo_with_preset(session, photo_id)
+            if photo is None:
+                return False
+            preset_name = photo.preset.name if photo.preset else "Default"
+            path = self._upload_dir / preset_name / photo.filename
+            focus = await asyncio.to_thread(self._analyze_file, path)
+            if focus is None:
+                return False
+            self._repository.set_focus(session, photo, focus)
+            self._repository.commit(session)
+            return True
 
     async def delete_photo_from_db(self, photo_id: int, session: Session | None = None) -> bool:
         """Delete a photo record from database."""
@@ -256,6 +310,7 @@ def create_media_service(
     session_factory: SessionFactory,
     repository: IMediaRepository,
     storage: IMediaStorage,
+    analyzer: FocusAnalyzer = analyze_focus,
 ) -> IMediaService:
     """Factory that returns the media service implementation."""
-    return MediaModuleService(session_factory, repository, storage)
+    return MediaModuleService(session_factory, repository, storage, analyzer)

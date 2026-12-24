@@ -57,6 +57,17 @@
                 <input type="number" name="duration" id="duration" value="{{ settings.slideshow_duration or 30 }}"
                     min="5">
             </div>
+            <div class="flex-1">
+                <label for="display_mode">Photo display</label>
+                <select name="display_mode" id="display_mode">
+                    <option value="auto" {% if settings.display_mode=='auto' %}selected{% endif %}>
+                        Automatic (crop or borders)</option>
+                    <option value="crop" {% if settings.display_mode=='crop' %}selected{% endif %}>
+                        Fill screen (crop)</option>
+                    <option value="borders" {% if settings.display_mode=='borders' %}selected{% endif %}>
+                        Whole photo (borders)</option>
+                </select>
+            </div>
         </div>
 
         <div class="mt-20 border-top pt-20">

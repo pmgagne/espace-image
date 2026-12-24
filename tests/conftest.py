@@ -78,6 +78,8 @@ def client_fixture(session: Session):
         return session
 
     fastapi_app.dependency_overrides[get_session] = get_session_override
+    # The startup backfill would read the real database.
+    fastapi_app.state.backfill_focus = AsyncMock()
 
     # We patch asyncio.to_thread to avoid running the real Alembic upgrade during tests.
     # Tests previously patched `app.main._run_alembic_upgrade`; patching `asyncio.to_thread`
@@ -119,6 +121,7 @@ def client_fixture(session: Session):
         yield client
 
     fastapi_app.dependency_overrides.clear()
+    del fastapi_app.state.backfill_focus
 
 
 @pytest.fixture(name="session_factory")

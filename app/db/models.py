@@ -57,6 +57,14 @@ class AlarmEntryTypeType(TypeDecorator[str]):
             return AlarmEntryType.ALARM
 
 
+class DisplayMode(StrEnum):
+    """How the slideshow fits a photo to the screen."""
+
+    AUTO = "auto"  # crop when the important content fits, otherwise borders
+    CROP = "crop"
+    BORDERS = "borders"
+
+
 class Preset(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     name: str
@@ -70,6 +78,14 @@ class Photo(SQLModel, table=True):
     filename: str
     preset_id: int = Field(foreign_key="preset.id")
     uploaded_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+    # Important content, as fractions of the image; None until analyzed.
+    focus_x: float | None = Field(default=None)
+    focus_y: float | None = Field(default=None)
+    keep_left: float | None = Field(default=None)
+    keep_top: float | None = Field(default=None)
+    keep_right: float | None = Field(default=None)
+    keep_bottom: float | None = Field(default=None)
 
     preset: Preset = Relationship(back_populates="photos")
 
@@ -88,6 +104,10 @@ class AppSettings(SQLModel, table=True):
     weather_longitude: float | None = Field(default=None)
     weather_timezone: str = Field(default="auto")
     slideshow_duration: int = Field(default=30)  # in seconds
+    display_mode: str = Field(
+        default=DisplayMode.AUTO,
+        sa_column=Column(String(16), nullable=False, server_default=DisplayMode.AUTO.value),
+    )
 
 
 class AlarmEvent(SQLModel, table=True):
