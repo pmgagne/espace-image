@@ -1,121 +1,91 @@
-"""Find the important part of a photo: faces first, then visual saliency."""
+"""Find the important part of a photo from its edges and contrast."""
 
 import logging
-from collections.abc import Callable
+from bisect import bisect_left
 from io import BytesIO
-from pathlib import Path
+from itertools import accumulate
 
-import cv2
-import numpy as np
-from PIL import Image, ImageOps
+from PIL import Image, ImageFilter, ImageOps, ImageStat
 
 from app.modules.media.api.contracts import FocusArea
 
 logger = logging.getLogger(__name__)
 
-FACE_MODEL_PATH = Path(__file__).parent / "models" / "face_detection_yunet_2023mar.onnx"
-FACE_MIN_CONFIDENCE = 0.8
-FACE_MARGIN = 0.25  # added around each face, as a share of the face size
 ANALYSIS_MAX_DIMENSION = 640
-SALIENT_PERCENTILE = 90  # only the strongest 10% of the saliency map counts
-KEEP_SHARE = 0.80  # share of that saliency the keep area must hold
+EDGE_PERCENTILE = 90  # only the strongest 10% of the edges count
+KEEP_SHARE = 0.80  # share of those edges the keep area must hold
 PLAIN_IMAGE_STD = 2.0  # below this grey-level spread there is nothing to find
-
-Box = tuple[float, float, float, float]  # left, top, right, bottom as fractions
+BORDER = 2  # the filter reports false edges along the image border
 
 # Analyzed, with nothing to protect: any crop is fine, centred.
 NOTHING_TO_KEEP = FocusArea(keep_left=0.5, keep_top=0.5, keep_right=0.5, keep_bottom=0.5)
 
 
-def _load_bgr(image_bytes: bytes) -> np.ndarray:
-    """Decode to a reduced, upright BGR array, the layout OpenCV expects."""
-    with Image.open(BytesIO(image_bytes)) as img:
-        image = ImageOps.exif_transpose(img).convert("RGB")
-    image.thumbnail((ANALYSIS_MAX_DIMENSION, ANALYSIS_MAX_DIMENSION))
-    return np.ascontiguousarray(np.asarray(image)[:, :, ::-1])
-
-
-def _detect_faces(image: np.ndarray) -> list[Box]:
-    height, width = image.shape[:2]
-    # One detector per call: its input size is mutable and calls run in threads.
-    detector = cv2.FaceDetectorYN.create(
-        str(FACE_MODEL_PATH), "", (width, height), FACE_MIN_CONFIDENCE
-    )
-    _, faces = detector.detect(image)
-    if faces is None:
-        return []
-    return [
-        (x / width, y / height, (x + w) / width, (y + h) / height)
-        for x, y, w, h in (face[:4] for face in faces.tolist())
-    ]
-
-
-def _salient_weights(image: np.ndarray) -> np.ndarray | None:
-    """Return the strongest part of the saliency map, or None for a plain image."""
-    if cv2.cvtColor(image, cv2.COLOR_BGR2GRAY).std() < PLAIN_IMAGE_STD:
-        return None
-    ok, saliency = cv2.saliency.StaticSaliencySpectralResidual_create().computeSaliency(image)
-    if not ok:
-        raise RuntimeError("Saliency computation failed")
-    weights = np.where(saliency >= np.percentile(saliency, SALIENT_PERCENTILE), saliency, 0.0)
-    weights = weights.astype(np.float64)
-    total = weights.sum()
-    return weights if np.isfinite(total) and total > 0 else None
-
-
-def _narrowest_span(profile: np.ndarray, share: float) -> tuple[float, float]:
-    """Return the shortest stretch of `profile` holding `share` of its total."""
-    size = len(profile)
-    cumulative = np.concatenate(([0.0], np.cumsum(profile))) / profile.sum()
-    ends = np.searchsorted(cumulative, cumulative[:-1] + share - 1e-9)
-    starts = np.flatnonzero(ends <= size)
-    best = starts[np.argmin(ends[starts] - starts)]
-    return float(best / size), float(ends[best] / size)
-
-
-def _centroid(profile: np.ndarray) -> float:
-    positions = (np.arange(len(profile)) + 0.5) / len(profile)
-    return float((profile * positions).sum() / profile.sum())
-
-
-def _combine(faces: list[Box], weights: np.ndarray | None) -> FocusArea:
-    boxes: list[Box] = []
-    focus_x = focus_y = 0.5
-
-    if weights is not None:
-        columns, rows = weights.sum(axis=0), weights.sum(axis=1)
-        left, right = _narrowest_span(columns, KEEP_SHARE)
-        top, bottom = _narrowest_span(rows, KEEP_SHARE)
-        boxes.append((left, top, right, bottom))
-        focus_x, focus_y = _centroid(columns), _centroid(rows)
-
-    if faces:
-        areas = [(r - left) * (b - top) for left, top, r, b in faces]
-        focus_x = sum((f[0] + f[2]) / 2 * a for f, a in zip(faces, areas, strict=True)) / sum(areas)
-        focus_y = sum((f[1] + f[3]) / 2 * a for f, a in zip(faces, areas, strict=True)) / sum(areas)
-        for left, top, right, bottom in faces:
-            dx, dy = (right - left) * FACE_MARGIN, (bottom - top) * FACE_MARGIN
-            boxes.append((left - dx, top - dy, right + dx, bottom + dy))
-
-    if not boxes:
-        return NOTHING_TO_KEEP
-
-    lefts, tops, rights, bottoms = zip(*boxes, strict=True)
-    values = (focus_x, focus_y, min(lefts), min(tops), max(rights), max(bottoms))
-    return FocusArea(*(round(min(max(v, 0.0), 1.0), 4) for v in values))
-
-
-def analyze_focus(
-    image_bytes: bytes,
-    detect_faces: Callable[[np.ndarray], list[Box]] = _detect_faces,
-) -> FocusArea | None:
+def analyze_focus(image_bytes: bytes) -> FocusArea | None:
     """Return the focus point and keep area of a photo.
 
     Never raises: returns None on failure, so that the photo is analyzed again later.
     """
     try:
-        image = _load_bgr(image_bytes)
-        return _combine(detect_faces(image), _salient_weights(image))
+        gray = _load_gray(image_bytes)
+        if ImageStat.Stat(gray).stddev[0] < PLAIN_IMAGE_STD:
+            return NOTHING_TO_KEEP
+        return _describe(_strong_edges(gray))
     except Exception:
         logger.exception("Focus detection failed")
         return None
+
+
+def _load_gray(image_bytes: bytes) -> Image.Image:
+    """Decode to a reduced, upright greyscale image."""
+    with Image.open(BytesIO(image_bytes)) as img:
+        gray = ImageOps.exif_transpose(img).convert("L")
+    gray.thumbnail((ANALYSIS_MAX_DIMENSION, ANALYSIS_MAX_DIMENSION))
+    return gray
+
+
+def _strong_edges(gray: Image.Image) -> Image.Image:
+    """Return the strongest edges of the image, everything else black."""
+    # The light blur keeps sensor noise from counting as detail.
+    edges = gray.filter(ImageFilter.GaussianBlur(1)).filter(ImageFilter.FIND_EDGES)
+    inner = edges.crop((BORDER, BORDER, edges.width - BORDER, edges.height - BORDER))
+    edges = ImageOps.expand(inner, border=BORDER, fill=0)
+
+    counts = accumulate(edges.histogram())
+    target = edges.width * edges.height * EDGE_PERCENTILE / 100
+    threshold = next(level for level, count in enumerate(counts) if count >= target)
+    return edges.point(lambda value: value if value >= threshold else 0)
+
+
+def _narrowest_span(profile: list[int], share: float) -> tuple[float, float]:
+    """Return the shortest stretch of `profile` holding `share` of its total."""
+    cumulative = [0, *accumulate(profile)]
+    needed = cumulative[-1] * share
+    spans = (
+        (start, bisect_left(cumulative, cumulative[start] + needed))
+        for start in range(len(profile))
+    )
+    start, end = min(
+        (span for span in spans if span[1] <= len(profile)),
+        key=lambda span: span[1] - span[0],
+    )
+    return start / len(profile), end / len(profile)
+
+
+def _centroid(profile: list[int]) -> float:
+    weighted = sum((index + 0.5) * value for index, value in enumerate(profile))
+    return weighted / len(profile) / sum(profile)
+
+
+def _describe(edges: Image.Image) -> FocusArea:
+    width, height = edges.size
+    data = edges.tobytes()
+    columns = [sum(data[x::width]) for x in range(width)]
+    rows = [sum(data[y * width : (y + 1) * width]) for y in range(height)]
+    if not sum(columns):
+        return NOTHING_TO_KEEP
+
+    left, right = _narrowest_span(columns, KEEP_SHARE)
+    top, bottom = _narrowest_span(rows, KEEP_SHARE)
+    values = (_centroid(columns), _centroid(rows), left, top, right, bottom)
+    return FocusArea(*(round(value, 4) for value in values))

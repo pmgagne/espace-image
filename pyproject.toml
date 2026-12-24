@@ -24,7 +24,6 @@ dependencies = [
     "typer>=0.25.1",
     "rich>=15.0.0",
     "dotenv>=0.9.9",
-    "opencv-contrib-python-headless>=4.10,<5",
 ]
 
 [dependency-groups]
@@ -98,10 +97,6 @@ ignore = ["E501"]     # line too long (handled by ruff)
 where = ["."]
 include = ["app*", "espima*"]
 exclude = ["alembic*"]
-
-# The installed `espima` command needs the face detection model.
-[tool.setuptools.package-data]
-"app.modules.media.internal.infrastructure" = ["models/*.onnx", "models/LICENSE.yunet"]
 
 [project.scripts]
 espima = "espima.cli:app"
