@@ -143,6 +143,14 @@ Run calendar sync:
 uv run espima caldav sync
 ```
 
+Find the important part of each photo, used to crop the slideshow. New uploads are analyzed
+automatically, and the app analyzes older photos in the background at startup; `--force` redoes
+every photo:
+
+```bash
+uv run espima media analyze [--force]
+```
+
 ### Code Quality & Validation
 
 Lint and validate HTML, CSS, and JavaScript:
@@ -207,6 +215,13 @@ All checks must pass before merging to `main`.
 
 
 ## Docker
+
+### Try the app
+
+In VS Code, run **Tasks: Run Task** → **docker: try the app**. It builds the image and serves the app on
+<http://localhost:8080> (upload photos at <http://localhost:8080/admin>). The data lives in its own
+`espace-image-try` volume, separate from `./data`, and is kept between runs.
+`docker volume rm espace-image-try` resets it.
 
 ### Using Docker Compose
 

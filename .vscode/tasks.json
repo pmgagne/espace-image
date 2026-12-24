@@ -157,6 +157,19 @@
             }
         },
         {
+            "label": "docker: try the app",
+            "detail": "Build and run on http://localhost:8080 with its own data volume. Ctrl+C stops it.",
+            "type": "shell",
+            "command": "docker build -t espace-image:try . && echo 'Open http://localhost:8080 (photos: http://localhost:8080/admin)' && docker run --rm -it --name espace-image-try -p 8080:8000 -v espace-image-try:/app/data -e TZ=America/Montreal espace-image:try",
+            "group": "test",
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "focus": true
+            },
+            "problemMatcher": []
+        },
+        {
             "label": "lint: HTML/CSS/JS - All",
             "type": "shell",
             "command": "npm",

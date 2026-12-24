@@ -2,6 +2,9 @@
 <div class="error-msg">{{ error_msg }}</div>
 {% else %}
 <div class="slide-container fade-in">
-    <img src="{{ img_url }}" class="full-slide" alt="Slide">
+    <img src="{{ img_url }}" class="full-slide" alt="Slide" data-display-mode="{{ display_mode }}"
+        data-focus-x="{{ focus.focus_x }}" data-focus-y="{{ focus.focus_y }}"
+        data-keep-left="{{ focus.keep_left }}" data-keep-top="{{ focus.keep_top }}"
+        data-keep-right="{{ focus.keep_right }}" data-keep-bottom="{{ focus.keep_bottom }}">
 </div>
 {% endif %}

@@ -1,7 +1,9 @@
 """Public interfaces for the slideshow module."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
+
+from app.modules.media.api.schemas import FocusArea
 
 
 @dataclass
@@ -10,6 +12,8 @@ class SlideSelectionResult:
 
     img_url: str | None
     error_msg: str | None
+    focus: FocusArea = field(default_factory=FocusArea)
+    display_mode: str = "auto"
 
 
 class ISlideshowService(Protocol):

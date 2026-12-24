@@ -1,5 +1,6 @@
 from io import BytesIO
 
+import pytest
 from PIL import Image
 from sqlmodel import select
 
@@ -142,3 +143,25 @@ def test_api_create_and_delete_preset_removes_photos(client, session):
     session.expire_all()
     assert session.get(Preset, preset_id) is None
     assert session.get(Photo, photo_id) is None
+
+
+@pytest.mark.parametrize("mode", ["auto", "crop", "borders"])
+def test_api_display_mode_is_saved_and_shown_as_selected(client, mode):
+    response = client.put("/api/v1/settings/display-mode", json={"display_mode": mode})
+    assert response.status_code == 200
+    assert response.json()["display_mode"] == mode
+
+    # Saving another setting must not reset the mode.
+    client.put("/api/v1/settings/slideshow-duration", json={"slideshow_duration": 12})
+    assert client.get("/api/v1/settings").json()["display_mode"] == mode
+
+    form = client.get("/admin/partials/settings").text
+    assert f'value="{mode}" selected' in form
+
+
+def test_api_display_mode_defaults_to_auto_and_rejects_unknown(client):
+    client.put("/api/v1/settings/slideshow-duration", json={"slideshow_duration": 12})
+    assert client.get("/api/v1/settings").json()["display_mode"] == "auto"
+
+    response = client.put("/api/v1/settings/display-mode", json={"display_mode": "stretch"})
+    assert response.status_code == 422

@@ -2,6 +2,8 @@
 
 from pydantic import BaseModel
 
+from app.db.models import DisplayMode
+
 
 class ActivePresetRequest(BaseModel):
     """Request payload for changing the active preset."""
@@ -13,6 +15,12 @@ class SlideshowDurationRequest(BaseModel):
     """Request payload for changing slideshow duration."""
 
     slideshow_duration: int
+
+
+class DisplayModeRequest(BaseModel):
+    """Request payload for changing how photos fit the screen."""
+
+    display_mode: DisplayMode
 
 
 class WeatherLocationRequest(BaseModel):

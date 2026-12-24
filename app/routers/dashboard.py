@@ -124,7 +124,12 @@ async def get_next_slide(
 ):
     selection = slideshow_service.select_next_slide(mode)
     return HTMLResponse(
-        render_slide_fragment(img_url=selection.img_url, error_msg=selection.error_msg)
+        render_slide_fragment(
+            img_url=selection.img_url,
+            error_msg=selection.error_msg,
+            focus=selection.focus,
+            display_mode=selection.display_mode,
+        )
     )
 
 

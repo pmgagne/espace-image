@@ -1,7 +1,8 @@
+import asyncio
 import logging
 import os
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -17,6 +18,7 @@ from app.modules.alarms.rest import router as alarms_rest_router
 from app.modules.calendar.loader import build_calendar_service
 from app.modules.calendar.rest import router as calendar_rest_router
 from app.modules.loader import app_init, app_post_init, app_teardown
+from app.modules.media.loader import build_media_service
 from app.modules.media.rest import router as media_rest_router
 from app.modules.settings.rest import router as settings_rest_router
 from app.modules.slideshow.rest import router as slideshow_rest_router
@@ -145,6 +147,18 @@ async def background_sync_calendars() -> None:
         logger.exception("Error purging old alarms during background sync")
 
 
+async def backfill_focus() -> None:
+    """Compute focus points for photos that have none, without blocking startup."""
+    from app.db.engine import engine
+
+    try:
+        service = build_media_service(SessionFactory(engine))
+        updated = await service.analyze_missing_focus()
+        logger.info("Computed focus points for %s photos", updated)
+    except Exception:
+        logger.exception("Error computing photo focus points")
+
+
 def _sync_period_minutes() -> float:
     return float(BACKGROUND_SYNC_DEFAULT_MINUTES)
 
@@ -179,9 +193,15 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         sync_period_minutes,
     )
 
+    # app.state lets tests replace the backfill, which reads the real database.
+    focus_task = asyncio.create_task(getattr(_app.state, "backfill_focus", backfill_focus)())
+
     yield
 
     # Shutdown
+    focus_task.cancel()
+    with suppress(asyncio.CancelledError):
+        await focus_task
     if scheduler.running:
         scheduler.shutdown()
         logger.info("Scheduler shutdown complete")

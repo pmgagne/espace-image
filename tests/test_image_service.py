@@ -162,3 +162,19 @@ def test_gallery_manager_accepts_uppercase_extension(tmp_path, monkeypatch, jpeg
 
     assert saved_path.exists()
     assert stored_filename.lower().endswith(".jpg")
+
+
+@pytest.mark.parametrize("threshold", ["1", "10000000"], ids=["large", "small"])
+def test_optimize_bytes_applies_exif_orientation(monkeypatch, threshold):
+    """A rotated phone photo must come out upright, whatever its file size."""
+    monkeypatch.setenv("IMAGE_OPTIMIZE_MIN_BYTES", threshold)
+    exif = Image.Exif()
+    exif[274] = 6  # rotate 90 degrees to display
+    buffer = BytesIO()
+    Image.new("RGB", (400, 200), color="red").save(buffer, format="JPEG", exif=exif)
+
+    optimized = ImageOptimizer.optimize_bytes(buffer.getvalue())
+
+    with Image.open(BytesIO(optimized)) as img:
+        assert img.size == (200, 400)
+        assert img.getexif().get(274, 1) == 1

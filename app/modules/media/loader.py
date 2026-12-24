@@ -5,20 +5,24 @@ from fastapi import FastAPI
 from app.db.engine import engine
 from app.db.session_factory import SessionFactory
 
-from .api.interfaces import get_media_service
+from .api.interfaces import IMediaService, get_media_service
 from .internal.application.service import create_media_service
 from .internal.infrastructure.image_ops import GalleryManager
 from .internal.infrastructure.repository import MediaRepository
 
 
-async def init(app: FastAPI) -> None:
-    """Initialize media module dependencies."""
-    session_factory = SessionFactory(engine)
-    service = create_media_service(
+def build_media_service(session_factory: SessionFactory) -> IMediaService:
+    """Build the media service with its concrete adapters."""
+    return create_media_service(
         session_factory,
         MediaRepository(),
         GalleryManager(),
     )
+
+
+async def init(app: FastAPI) -> None:
+    """Initialize media module dependencies."""
+    service = build_media_service(SessionFactory(engine))
     app.dependency_overrides[get_media_service] = lambda: service
 
 

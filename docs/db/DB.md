@@ -42,6 +42,7 @@ The Espace-Image app uses SQLModel (SQLAlchemy ORM) for its database layer. The 
 - `active_preset_id`: FK to Preset
 - `weather_latitude`, `weather_longitude`, `weather_timezone`
 - `slideshow_duration`: seconds
+- `display_mode`: `auto` (default), `crop` or `borders`
 
 ### Preset
 
@@ -56,6 +57,8 @@ The Espace-Image app uses SQLModel (SQLAlchemy ORM) for its database layer. The 
 - `filename`: string
 - `preset_id`: FK to Preset
 - `uploaded_at`: datetime
+- `focus_x`, `focus_y`: point to centre a crop on, 0 to 1 (null until analyzed)
+- `keep_left`, `keep_top`, `keep_right`, `keep_bottom`: area that should stay visible, 0 to 1
 
 ### CalendarSource
 

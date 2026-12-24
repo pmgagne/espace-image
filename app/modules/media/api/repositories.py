@@ -4,6 +4,8 @@ from typing import Any, Protocol
 
 from sqlmodel import Session
 
+from app.modules.media.api.contracts import FocusArea
+
 
 class IMediaRepository(Protocol):
     """Persistence port for media use cases."""
@@ -16,8 +18,22 @@ class IMediaRepository(Protocol):
         """Return one preset by identifier."""
         ...
 
-    def add_photo(self, session: Session, filename: str, preset_id: int) -> Any:
+    def add_photo(
+        self,
+        session: Session,
+        filename: str,
+        preset_id: int,
+        focus: FocusArea | None = None,
+    ) -> Any:
         """Stage a photo row in the current session."""
+        ...
+
+    def set_focus(self, session: Session, photo: Any, focus: FocusArea) -> None:
+        """Stage the focus point and keep area of a photo."""
+        ...
+
+    def list_photo_ids_to_analyze(self, session: Session, force: bool = False) -> list[int]:
+        """Return ids of photos without a focus point, or of all photos."""
         ...
 
     def commit(self, session: Session) -> None:

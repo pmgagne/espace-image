@@ -27,15 +27,21 @@
     }
 
     .slide-container {
+        position: relative;
+        overflow: hidden;
         width: 100%;
         height: 100%;
         animation: fadeIn 1s ease-in-out;
     }
 
+    /* slide-fit.js sets the size and position; object-fit covers the time before it runs */
     .full-slide {
+        position: absolute;
+        top: 0;
+        left: 0;
         width: 100%;
         height: 100%;
-        /* Fill screen, crop if needed */
+        object-fit: cover;
         display: block;
     }
 
@@ -367,6 +373,7 @@
         dayFetchIntervalMs: {{ frontend_day_fetch_interval_ms }}
     };
 </script>
+<script src="/static/js/slide-fit.js"></script>
 <script src="/static/js/main.js"></script>
 
 {% endblock %}

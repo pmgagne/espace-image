@@ -22,6 +22,7 @@ module.exports = {
             files: [
                 'app/templates/legacy/**/*.html',
                 'app/static/js/legacy.js',
+                'app/static/js/slide-fit.js',
             ],
             parserOptions: {
                 ecmaVersion: 5,

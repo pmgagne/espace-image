@@ -458,6 +458,7 @@ document.body.addEventListener('change', function (event) {
             var latitude = toNullableFloat(form.querySelector('input[name="latitude"]').value);
             var longitude = toNullableFloat(form.querySelector('input[name="longitude"]').value);
             var duration = toNullableInt(form.querySelector('input[name="duration"]').value);
+            var displayMode = form.querySelector('select[name="display_mode"]').value;
 
             putJson('/api/v1/settings/weather-location', {
                 latitude: latitude,
@@ -469,6 +470,10 @@ document.body.addEventListener('change', function (event) {
             }).then(function () {
                 return putJson('/api/v1/settings/slideshow-duration', {
                     slideshow_duration: duration
+                });
+            }).then(function () {
+                return putJson('/api/v1/settings/display-mode', {
+                    display_mode: displayMode
                 });
             }).then(function () {
                 window.location.href = '/';
